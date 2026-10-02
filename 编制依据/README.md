@@ -182,6 +182,8 @@ EIA 工作台增加“编制依据动态管理”页面，至少提供：
 
 - `05_工作流/scripts/basis_parser.py` 是唯一 Word 解析入口，基准库构建和 SCAN 共用同一套字段。
 - `00_基准库/环评编制依据_CURRENT.docx` 是唯一允许被读取的正式基准文件；存在其他 `.docx` 时也不会静默选取。
+- `00_基准库` 中的其他 Word 只能作为副本、候选或人工参考，任何自动流程不得修改它们，也不得把它们当成 CURRENT。
+- 需要更新时必须先复制 CURRENT 生成工作副本；原始 CURRENT 和用户上传的参考副本保持不变。
 - SCAN 会生成 `01_待审核/<batch_id>/report.json` 和同源 Markdown 报告。
 - 官方来源适配器尚未接入时，批次状态为 `BLOCKED_NO_EVIDENCE`，不会推进全量或增量成功游标。
 - `topic` 模式必须显式传入 `--topic` 或 `--region`，专题游标与通用游标分开保存。
