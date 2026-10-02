@@ -210,6 +210,6 @@ Word 是最难的部分，必须“结构识别 + 原位克隆格式”，不能
 7. 每个批次同时生成结构化 `report.json` 和 Markdown 报告；
 8. 专题巡检使用 `--topic` / `--region`，并保存独立专题游标；
 9. 状态文件采用临时文件加原子替换，避免写入半截 JSON；
-10. 自动化测试入口为 `python -m unittest discover -s 编制依据/05_工作流/tests -v`。
+10. 自动化测试入口为 `python -m unittest discover -s 05_工作流/tests -v`。
 
 真实官方网站适配器和 APPLY 仍需后续单独开发，不能把当前骨架的空候选当成“没有变化”。

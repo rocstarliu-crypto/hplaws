@@ -121,7 +121,7 @@ def extract_docx_items(path: str | Path) -> list[dict[str, Any]]:
     try:
         from docx import Document
     except ImportError as exc:  # pragma: no cover - 依赖缺失时给出清晰提示
-        raise RuntimeError("缺少 python-docx，请先安装编制依据/05_工作流/requirements.txt") from exc
+        raise RuntimeError("缺少 python-docx，请先安装 05_工作流/requirements.txt") from exc
 
     doc_path = Path(path)
     if not doc_path.is_file():

@@ -47,6 +47,25 @@ class BasisParserTests(unittest.TestCase):
 
 
 class WorkflowSafetyTests(unittest.TestCase):
+    def test_candidates_are_grouped_into_readme_sections(self) -> None:
+        grouped = basis_workflow.group_candidates(
+            [
+                {"status": "NEW", "item_id": "new"},
+                {"status": "REVISED", "item_id": "revised"},
+                {"status": "SUPERSEDES", "item_id": "supersedes"},
+                {"status": "REPEALED", "item_id": "repealed"},
+                {"status": "CORRIGENDUM", "item_id": "errata"},
+                {"status": "UNCERTAIN", "item_id": "uncertain"},
+            ]
+        )
+        self.assertEqual([item["item_id"] for item in grouped["NEW"]], ["new"])
+        self.assertEqual(
+            [item["item_id"] for item in grouped["UPDATE"]], ["revised", "supersedes"]
+        )
+        self.assertEqual([item["item_id"] for item in grouped["REPEALED"]], ["repealed"])
+        self.assertEqual([item["item_id"] for item in grouped["CORRIGENDUM"]], ["errata"])
+        self.assertEqual([item["item_id"] for item in grouped["UNCERTAIN"]], ["uncertain"])
+
     def test_topic_scan_requires_scope(self) -> None:
         with self.assertRaises(SystemExit):
             basis_workflow.scan("topic")

@@ -26,7 +26,7 @@
 ## 3. 目录约定
 
 ```text
-编制依据/
+hplaws/
 ├─ README.md                         # 本文件：业务规则与总流程
 ├─ 00_基准库/
 │  └─ 环评编制依据_CURRENT.docx      # 唯一正式基准，自动巡检不得直接修改
@@ -45,6 +45,7 @@
 │  └─ state.json                    # 上次核查时间、全量核查时间、基准版本等
 └─ 05_工作流/
    ├─ DESIGN.md
+   ├─ basis_library_schema.json
    ├─ sources.yml
    └─ scripts/
 ```

@@ -5,7 +5,7 @@
 
 ## 测试1：基准解析
 输入：
-- `编制依据/00_基准库/环评编制依据_CURRENT.docx`
+- `00_基准库/环评编制依据_CURRENT.docx`
 
 检查：
 - 分类是否识别；
@@ -45,7 +45,7 @@
 在仓库根目录执行：
 
 ```bash
-python -m unittest discover -s 编制依据/05_工作流/tests -v
+python -m unittest discover -s 05_工作流/tests -v
 ```
 
 自动化测试至少覆盖：

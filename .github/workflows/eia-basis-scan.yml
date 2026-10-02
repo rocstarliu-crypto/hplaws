@@ -32,9 +32,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: 安装依赖
-        run: python -m pip install -r "编制依据/05_工作流/requirements.txt"
+        run: python -m pip install -r "05_工作流/requirements.txt"
       - name: 运行编制依据单元测试
-        run: python -m unittest discover -s "编制依据/05_工作流/tests" -v
+        run: python -m unittest discover -s "05_工作流/tests" -v
       - name: 确定巡检模式
         id: mode
         shell: bash
@@ -45,7 +45,7 @@ jobs:
             echo "value=incremental" >> "$GITHUB_OUTPUT"
           fi
       - name: 执行SCAN
-        run: python "编制依据/05_工作流/scripts/basis_workflow.py" scan --mode "${{ steps.mode.outputs.value }}"
+        run: python "05_工作流/scripts/basis_workflow.py" scan --mode "${{ steps.mode.outputs.value }}"
       - name: 读取扫描状态
         id: scan-status
         shell: bash
@@ -55,7 +55,7 @@ jobs:
           import os
           from pathlib import Path
 
-          state = json.loads(Path("编制依据/04_状态/state.json").read_text(encoding="utf-8"))
+          state = json.loads(Path("04_状态/state.json").read_text(encoding="utf-8"))
           status = state.get("last_scan_status", "UNKNOWN")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"status={status}\n")
@@ -67,8 +67,8 @@ jobs:
         with:
           name: eia-basis-scan-${{ github.run_id }}
           path: |
-            编制依据/01_待审核
-            编制依据/04_状态/state.json
+            01_待审核
+            04_状态/state.json
           if-no-files-found: warn
       - name: 仅提交成功巡检报告和状态
         if: steps.scan-status.outputs.status == 'SUCCEEDED'
@@ -76,7 +76,7 @@ jobs:
         run: |
           git config user.name "eia-basis-bot"
           git config user.email "eia-basis-bot@users.noreply.github.com"
-          git add "编制依据/01_待审核" "编制依据/04_状态/state.json"
+          git add "01_待审核" "04_状态/state.json"
           if git diff --cached --quiet; then
             echo "无文件变化"
           else

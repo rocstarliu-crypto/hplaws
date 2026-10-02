@@ -31,6 +31,54 @@ FLOW = """正式Word → SCAN(全量/增量/专题) → 官方核验 → 差异�
 → 老板批准 → APPLY工作副本 → 回归 → 发布新版CURRENT → 老版归档"""
 
 
+REPORT_BUCKETS = {
+    "UPDATE": "待更新/替代",
+    "NEW": "待新增",
+    "REPEALED": "待删除/废止",
+    "CORRIGENDUM": "修改/勘误",
+    "UNCERTAIN": "存疑/需老板判断",
+}
+
+
+def group_candidates(candidates: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """按 README 规定的五类报告区段归类候选变化。"""
+    groups = {name: [] for name in REPORT_BUCKETS}
+    for candidate in candidates:
+        status = str(candidate.get("status", "UNCERTAIN")).upper()
+        if status in {"REVISED", "SUPERSEDES", "SUPERSEDED", "UPDATE"}:
+            bucket = "UPDATE"
+        elif status in {"NEW", "ADD"}:
+            bucket = "NEW"
+        elif status in {"REPEALED", "DELETE", "DELETED"}:
+            bucket = "REPEALED"
+        elif status in {"CORRIGENDUM", "ERRATA"}:
+            bucket = "CORRIGENDUM"
+        else:
+            bucket = "UNCERTAIN"
+        groups[bucket].append(candidate)
+    return groups
+
+
+def _candidate_line(candidate: dict[str, Any]) -> str:
+    """将候选渲染为简短明细，完整字段仍保存在 report.json。"""
+    status = str(candidate.get("status", "UNCERTAIN")).upper()
+    name = candidate.get("candidate_name") or candidate.get("old_name") or candidate.get("item_id") or "未命名条目"
+    source = candidate.get("source") or "未注明来源"
+    evidence = candidate.get("evidence_url") or candidate.get("evidence") or "未提供证据链接"
+    return f"- `{status}` {name}（来源：{source}；证据：{evidence}）"
+
+
+def _append_report_section(
+    lines: list[str], title: str, candidates: list[dict[str, Any]], fallback: str
+) -> None:
+    lines.append(title)
+    if candidates:
+        lines.extend(_candidate_line(item) for item in candidates)
+    else:
+        lines.append(fallback)
+    lines.append("")
+
+
 def load_state() -> dict[str, Any]:
     if not STATE.exists():
         return {"schema_version": "1.1", "topics": {}, "regions": {}}
@@ -114,6 +162,7 @@ def _write_review_files(
     )
 
     reason = scan_details.get("reason", "")
+    groups = group_candidates(candidates)
     lines = [
         "# 编制依据巡检及待更新报告",
         "",
@@ -128,23 +177,17 @@ def _write_review_files(
         "",
         "> SCAN 不会修改 CURRENT Word。只有状态为 SUCCEEDED 且经过人工批准的条目，才允许进入 APPLY。",
         "",
-        "## 一、待更新/替代",
-        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
-        "",
-        "## 二、待新增",
-        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
-        "",
-        "## 三、待删除/废止",
-        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
-        "",
-        "## 四、修改/勘误",
-        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
-        "",
-        "## 五、存疑/需老板判断",
+    ]
+    _append_report_section(lines, "## 一、待更新/替代", groups["UPDATE"], "当前批次没有可执行候选。")
+    _append_report_section(lines, "## 二、待新增", groups["NEW"], "当前批次没有可执行候选。")
+    _append_report_section(lines, "## 三、待删除/废止", groups["REPEALED"], "当前批次没有可执行候选。")
+    _append_report_section(lines, "## 四、修改/勘误", groups["CORRIGENDUM"], "当前批次没有可执行候选。")
+    uncertain_fallback = (
         "官方核验未完成时，所有潜在变化均不得进入可执行清单。"
         if scan_status != "SUCCEEDED"
-        else "无。",
-    ]
+        else "无。"
+    )
+    _append_report_section(lines, "## 五、存疑/需老板判断", groups["UNCERTAIN"], uncertain_fallback)
     (destination / "编制依据巡检及待更新报告.md").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
     )
