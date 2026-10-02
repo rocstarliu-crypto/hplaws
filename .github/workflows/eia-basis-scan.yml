@@ -1,0 +1,57 @@
+name: EIA 编制依据巡检
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "巡检模式"
+        required: true
+        default: incremental
+        type: choice
+        options:
+          - incremental
+          - full
+          - topic
+  schedule:
+    - cron: "0 0 * * 1"  # 每周一 08:00 北京时间
+
+permissions:
+  contents: write
+
+concurrency:
+  group: eia-basis-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖
+        run: pip install -r "编制依据/05_工作流/requirements.txt"
+      - name: 确定巡检模式
+        id: mode
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=incremental" >> "$GITHUB_OUTPUT"
+          fi
+      - name: 执行SCAN
+        run: python "编制依据/05_工作流/scripts/basis_workflow.py" scan --mode "${{ steps.mode.outputs.value }}"
+      - name: 提交巡检报告和状态
+        shell: bash
+        run: |
+          git config user.name "eia-basis-bot"
+          git config user.email "eia-basis-bot@users.noreply.github.com"
+          git add "编制依据/01_待审核" "编制依据/04_状态/state.json"
+          if git diff --cached --quiet; then
+            echo "无文件变化"
+          else
+            git commit -m "编制依据: 自动巡检 ${{ steps.mode.outputs.value }}"
+            git push
+          fi

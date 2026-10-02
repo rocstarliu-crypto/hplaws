@@ -1,0 +1,40 @@
+version: 1
+policy:
+  discovery_can_use_search: true
+  final_status_requires_authoritative_source: true
+  external_eia_reports_are_leads_only: true
+  preserve_owner_classification: true
+sources:
+  - id: mee
+    name: 生态环境部
+    level: 国家
+    region: 全国
+    base_url: https://www.mee.gov.cn/
+    uses: [新增发现, 修订核验, 废止失效, 标准规范]
+    authoritative: true
+  - id: gov_cn
+    name: 中国政府网
+    level: 国家
+    region: 全国
+    base_url: https://www.gov.cn/
+    uses: [法律法规政策, 废止失效, 政策文件]
+    authoritative: true
+  - id: sd_mee
+    name: 山东省生态环境厅
+    level: 省
+    region: 山东
+    base_url: https://sthj.shandong.gov.cn/
+    uses: [地方政策, 地方标准, 废止失效, 环评管理]
+    authoritative: true
+  - id: sd_gov
+    name: 山东省人民政府
+    level: 省
+    region: 山东
+    base_url: https://www.shandong.gov.cn/
+    uses: [地方性法规政策, 规范性文件清理]
+    authoritative: true
+local_sources:
+  description: 按具体项目所在地动态加入市/县生态环境部门官方入口；不在代码中写死。
+  uses: [受理公示, 拟审批公示, 地方政策线索]
+report_leads:
+  description: 当地公开环评报告仅用于发现候选依据，候选必须回到官方来源核验后才能进入待更新结论。

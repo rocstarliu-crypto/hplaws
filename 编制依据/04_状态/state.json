@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "baseline_version": null,
+  "baseline_sha256": null,
+  "last_full_scan_at": null,
+  "last_incremental_scan_at": null,
+  "last_successful_scan_at": null,
+  "last_approved_batch": null,
+  "pending_batch": null,
+  "topics": {
+    "通用": {"enabled": true},
+    "化工": {"enabled": false},
+    "危险废物": {"enabled": false}
+  },
+  "regions": {
+    "山东": {"enabled": true}
+  },
+  "rules": {
+    "scan_may_modify_current": false,
+    "apply_requires_explicit_approval": true,
+    "preserve_word_format": true,
+    "single_review_report_per_batch": true
+  }
+}
