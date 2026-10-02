@@ -1,21 +1,16 @@
 # -*- coding: utf-8 -*-
+"""官方来源核验器的安全接口。
+
+当前仓库先完成来源配置校验和失败关闭；真实网站适配器接入前，scan() 会
+明确返回未就绪状态，而不是把空列表伪装成“没有变化”。
 """
-编制依据官方核验引擎 V0.1
+from __future__ import annotations
 
-目标：
-1. 接收基准库条目；
-2. 按 sources.yml 配置寻找候选变化；
-3. 形成 UPDATE/ADD/DELETE/REVIEW 候选；
-4. 不直接修改 Word。
-
-说明：
-V0.1 先建立接口和数据结构，后续接入具体网站解析器、搜索API和LLM判断。
-"""
-
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 import json
+from pathlib import Path
+from typing import Any
 
 
 @dataclass
@@ -23,51 +18,74 @@ class CandidateChange:
     item_id: str
     status: str
     source: str
-    old_code: str
-    old_name: str
+    old_code: str = ""
+    old_name: str = ""
     candidate_name: str = ""
     candidate_code: str = ""
     reason: str = ""
     evidence: str = ""
+    evidence_url: str = ""
+    retrieved_at: str = ""
+    evidence_hash: str = ""
     confidence: float = 0.0
+    review_status: str = "PENDING"
 
 
 class OfficialScanner:
-    def __init__(self, sources_file):
-        self.sources_file = Path(sources_file)
+    """负责来源配置和扫描状态，不在未接入适配器时制造空结果。"""
 
-    def load_sources(self):
+    def __init__(self, sources_file: str | Path):
+        self.sources_file = Path(sources_file)
+        self.last_run: dict[str, Any] = {
+            "ready": False,
+            "reason": "NOT_STARTED",
+            "errors": [],
+            "source_count": 0,
+            "retrieved_at": None,
+        }
+
+    def load_sources(self) -> dict[str, Any]:
+        if not self.sources_file.is_file():
+            raise FileNotFoundError(f"来源配置不存在：{self.sources_file}")
         try:
             import yaml
-            return yaml.safe_load(self.sources_file.read_text(encoding="utf-8"))
-        except Exception:
-            return {}
+        except ImportError as exc:
+            raise RuntimeError("缺少 PyYAML，无法读取 sources.yml") from exc
+        data = yaml.safe_load(self.sources_file.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("sources"), list):
+            raise ValueError("sources.yml 必须包含 sources 列表")
+        for source in data["sources"]:
+            if not isinstance(source, dict) or not source.get("id") or not source.get("base_url"):
+                raise ValueError("sources.yml 中每个来源必须包含 id 和 base_url")
+        return data
 
-    def scan_item(self, item):
-        """
-        后续实现：
-        - 官方网站查询
-        - 标准号匹配
-        - 废止公告匹配
-        - 新旧关系判断
-        """
+    def scan(
+        self,
+        items: list[dict[str, Any]],
+        topics: list[str] | None = None,
+        regions: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """返回候选列表；适配器未接入时 ready=False 且候选为空。"""
+        config = self.load_sources()
+        self.last_run = {
+            "ready": False,
+            "reason": "OFFICIAL_ADAPTERS_NOT_IMPLEMENTED",
+            "errors": [],
+            "source_count": len(config.get("sources", [])),
+            "item_count": len(items),
+            "topics": topics or [],
+            "regions": regions or [],
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        }
         return []
 
-    def scan(self, items):
-        result=[]
-        for item in items:
-            result.extend(self.scan_item(item))
-        return result
-
     @staticmethod
-    def save_candidates(items, output):
-        data=[asdict(x) for x in items]
-        Path(output).write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
-            encoding="utf-8"
-        )
+    def save_candidates(items: list[CandidateChange | dict[str, Any]], output: str | Path) -> None:
+        serializable = [asdict(item) if isinstance(item, CandidateChange) else item for item in items]
+        output_path = Path(output)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(serializable, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    print("官方核验引擎 V0.1：接口已建立，等待接入来源解析器。")
-    print(datetime.now(timezone.utc).isoformat())
+    print("官方核验引擎：来源配置校验已启用，具体网站适配器尚未接入。")

@@ -196,3 +196,20 @@ Word 是最难的部分，必须“结构识别 + 原位克隆格式”，不能
 4. 人工批准后的安全发布。
 
 因此开发顺序必须是：**先 SCAN，再 APPLY，最后 UI**。
+
+## 12. V0.2 安全实现约束
+
+当前迁移版本已经落实以下基础约束：
+
+1. `basis_parser.py` 是唯一 Word 解析入口，构建基准库和 SCAN 使用相同字段；
+2. 目录（TOC）条目不进入基准库，并保留段落/表格位置；
+3. 条目使用稳定 `basis_id` 和 `content_hash`，不依赖会变化的段落序号；
+4. 只接受 `00_基准库/环评编制依据_CURRENT.docx`，不会在多个 Word 中静默选取第一个；
+5. 官方来源适配器未就绪或来源配置失败时，批次状态为 `BLOCKED_NO_EVIDENCE`；
+6. `last_full_scan_at`、`last_incremental_scan_at` 只有在官方证据核验成功后才推进；
+7. 每个批次同时生成结构化 `report.json` 和 Markdown 报告；
+8. 专题巡检使用 `--topic` / `--region`，并保存独立专题游标；
+9. 状态文件采用临时文件加原子替换，避免写入半截 JSON；
+10. 自动化测试入口为 `python -m unittest discover -s 编制依据/05_工作流/tests -v`。
+
+真实官方网站适配器和 APPLY 仍需后续单独开发，不能把当前骨架的空候选当成“没有变化”。

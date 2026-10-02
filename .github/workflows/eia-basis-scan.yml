@@ -25,13 +25,16 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: 安装依赖
-        run: pip install -r "编制依据/05_工作流/requirements.txt"
+        run: python -m pip install -r "编制依据/05_工作流/requirements.txt"
+      - name: 运行编制依据单元测试
+        run: python -m unittest discover -s "编制依据/05_工作流/tests" -v
       - name: 确定巡检模式
         id: mode
         shell: bash

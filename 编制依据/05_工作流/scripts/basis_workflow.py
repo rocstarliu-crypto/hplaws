@@ -1,142 +1,256 @@
 # -*- coding: utf-8 -*-
-"""
-编制依据动态更新工作流 V0.1
+"""编制依据动态更新工作流。
 
-【老板可读区】
-0 查看流程
-1 SCAN：全量巡检（只读基准，不修改正式Word）
-2 SCAN：增量巡检（从上次成功日期之后检查）
-3 SCAN：专题/地区巡检（预留）
-4 APPLY：批准后更新（安全锁：V0.1暂不直接修改Word）
-
-核心安全规则：
-SCAN 永远不能修改 CURRENT；APPLY 必须有明确 batch_id + APPROVE 才允许进入，
-且 V0.1 先锁住 Word 写入，待原格式回归测试通过后再开放。
+SCAN 只读取 CURRENT Word，并生成一个结构化待审批批次。官方核验器尚未
+接入真实来源时，批次会明确标记为 BLOCKED_NO_EVIDENCE，绝不会推进成功
+游标，避免把“没有查到”误当成“没有变化”。
 """
 from __future__ import annotations
-import argparse, hashlib, json, re, sys
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+
+from basis_parser import extract_docx_items
+from official_scan_engine import OfficialScanner
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = ROOT / "04_状态" / "state.json"
 BASELINE_DIR = ROOT / "00_基准库"
 REVIEW_DIR = ROOT / "01_待审核"
+SOURCES_FILE = ROOT / "05_工作流" / "sources.yml"
+CURRENT_NAME = "环评编制依据_CURRENT.docx"
 
 FLOW = """正式Word → SCAN(全量/增量/专题) → 官方核验 → 差异比对 → 单一待审报告
 → 老板批准 → APPLY工作副本 → 回归 → 发布新版CURRENT → 老版归档"""
 
 
-def load_state():
+def load_state() -> dict[str, Any]:
+    if not STATE.exists():
+        return {"schema_version": "1.1", "topics": {}, "regions": {}}
     return json.loads(STATE.read_text(encoding="utf-8"))
 
 
-def save_state(s):
+def save_state(state: dict[str, Any]) -> None:
+    """原子替换状态文件，避免中途终止留下半截 JSON。"""
     STATE.parent.mkdir(parents=True, exist_ok=True)
-    STATE.write_text(json.dumps(s, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-
-
-def current_word():
-    files = sorted(BASELINE_DIR.glob("*.docx"))
-    if not files:
-        raise FileNotFoundError("00_基准库中尚未放入正式基准Word。请放入CURRENT版本后再巡检。")
-    current = [p for p in files if "CURRENT" in p.stem.upper()]
-    return current[0] if current else files[0]
-
-
-def sha256(path):
-    h=hashlib.sha256()
-    with path.open("rb") as f:
-        for b in iter(lambda:f.read(1024*1024), b""):
-            h.update(b)
-    return h.hexdigest()
-
-
-def extract_docx_items(path):
-    """只做结构抽取，不改Word。需要 python-docx。"""
+    fd, temp_name = tempfile.mkstemp(prefix="state-", suffix=".json", dir=STATE.parent)
     try:
-        from docx import Document
-    except ImportError as e:
-        raise RuntimeError("缺少 python-docx，请先安装 requirements.txt 中依赖。") from e
-    doc=Document(path)
-    items=[]; category="未分类"
-    heading_re=re.compile(r"^([一二三四五六七八九十]+、|\d+[\.、])")
-    std_re=re.compile(r"((?:HJ|GB|DB\s*\d*|HJ/T|GB/T|AQ|HG/T|HJ\s*)[^，。；;（）()]{1,40}\d{2,4}(?:-\d{2,4})?)", re.I)
-    for idx,p in enumerate(doc.paragraphs):
-        text=p.text.strip()
-        if not text: continue
-        style=(p.style.name if p.style else "")
-        if "标题" in style or "Heading" in style or (len(text)<45 and heading_re.match(text)):
-            category=text
-            continue
-        m=std_re.search(text)
-        if "《" in text or m:
-            items.append({"paragraph":idx,"category":category,"text":text,"code":m.group(1) if m else ""})
-    return items
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(state, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_name, STATE)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
 
 
-def new_batch(mode):
-    now=datetime.now(timezone.utc)
-    return now.strftime("%Y%m%dT%H%M%SZ")+"_"+mode
+def current_word() -> Path:
+    """只接受唯一精确的 CURRENT 文件，禁止静默选择第一个 docx。"""
+    if not BASELINE_DIR.exists():
+        raise FileNotFoundError(f"基准目录不存在：{BASELINE_DIR}")
+    exact = BASELINE_DIR / CURRENT_NAME
+    if exact.is_file():
+        return exact
+    candidates = sorted(BASELINE_DIR.glob("*.docx"))
+    names = ", ".join(p.name for p in candidates) or "无"
+    raise FileNotFoundError(
+        f"未找到唯一正式基准文件 {CURRENT_NAME}。当前目录中的 docx：{names}"
+    )
 
 
-def write_report(batch, mode, baseline, items, state):
-    d=REVIEW_DIR/batch; d.mkdir(parents=True, exist_ok=False)
-    report=d/"编制依据巡检及待更新报告.md"
-    since=state.get("last_incremental_scan_at") if mode=="incremental" else None
-    lines=[
-        "# 编制依据巡检及待更新报告", "",
-        f"- 批次：`{batch}`", f"- 模式：{mode}", f"- 基准：`{baseline.name}`",
-        f"- 增量起点：{since or '首次/全量，不适用'}", f"- 基准抽取候选条目：{len(items)}", "",
-        "> 安全状态：本次 SCAN 未修改正式 Word。以下动作默认全部不执行，等待老板批准。", "",
-        "## 一、待更新/替代", "当前骨架尚未接入联网核验器。", "",
-        "## 二、待新增", "当前骨架尚未接入联网核验器。", "",
-        "## 三、待删除/废止", "当前骨架尚未接入联网核验器。", "",
-        "## 四、修改/勘误", "当前骨架尚未接入联网核验器。", "",
-        "## 五、存疑/需老板判断", "当前无。", "",
-        "## 基准结构抽取", "|序号|原分类|标准号/文号|原条目|", "|---:|---|---|---|"
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest().upper()
+
+
+def new_batch(mode: str, topics: list[str], regions: list[str]) -> str:
+    now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    suffix = "-".join(topics + regions)
+    suffix = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", suffix)[:40]
+    return f"{now}_{mode}" + (f"_{suffix}" if suffix else "")
+
+
+def _write_review_files(
+    batch: str,
+    mode: str,
+    baseline: Path,
+    baseline_sha256: str,
+    items: list[dict[str, Any]],
+    candidates: list[dict[str, Any]],
+    scan_status: str,
+    scan_details: dict[str, Any],
+    topics: list[str],
+    regions: list[str],
+) -> Path:
+    destination = REVIEW_DIR / batch
+    destination.mkdir(parents=True, exist_ok=False)
+    payload = {
+        "schema_version": "1.1",
+        "batch_id": batch,
+        "mode": mode,
+        "topics": topics,
+        "regions": regions,
+        "status": scan_status,
+        "baseline": {"name": baseline.name, "sha256": baseline_sha256},
+        "item_count": len(items),
+        "candidate_count": len(candidates),
+        "official_scan": scan_details,
+        "candidates": candidates,
+    }
+    (destination / "report.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    reason = scan_details.get("reason", "")
+    lines = [
+        "# 编制依据巡检及待更新报告",
+        "",
+        f"- 批次：`{batch}`",
+        f"- 模式：`{mode}`",
+        f"- 状态：`{scan_status}`",
+        f"- 基准：`{baseline.name}`",
+        f"- 基准 SHA256：`{baseline_sha256}`",
+        f"- 基准条目数：`{len(items)}`",
+        f"- 官方核验候选数：`{len(candidates)}`",
+        f"- 核验说明：{reason or '无'}",
+        "",
+        "> SCAN 不会修改 CURRENT Word。只有状态为 SUCCEEDED 且经过人工批准的条目，才允许进入 APPLY。",
+        "",
+        "## 一、待更新/替代",
+        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
+        "",
+        "## 二、待新增",
+        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
+        "",
+        "## 三、待删除/废止",
+        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
+        "",
+        "## 四、修改/勘误",
+        "当前批次没有可执行候选。" if not candidates else "请查看 report.json 中的候选明细。",
+        "",
+        "## 五、存疑/需老板判断",
+        "官方核验未完成时，所有潜在变化均不得进入可执行清单。"
+        if scan_status != "SUCCEEDED"
+        else "无。",
     ]
-    for i,x in enumerate(items,1):
-        t=x['text'].replace('|','\\|')
-        lines.append(f"|{i}|{x['category']}|{x['code']}|{t}|")
-    report.write_text("\n".join(lines)+"\n", encoding="utf-8")
-    return report
+    (destination / "编制依据巡检及待更新报告.md").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+    return destination
 
 
-def scan(mode):
-    state=load_state(); baseline=current_word(); digest=sha256(baseline)
-    items=extract_docx_items(baseline); batch=new_batch(mode)
-    report=write_report(batch, mode, baseline, items, state)
-    now=datetime.now(timezone.utc).isoformat()
-    state["baseline_version"]=baseline.name; state["baseline_sha256"]=digest
-    state["last_successful_scan_at"]=now; state["pending_batch"]=batch
-    if mode=="full": state["last_full_scan_at"]=now
-    if mode=="incremental": state["last_incremental_scan_at"]=now
+def scan(mode: str, topics: list[str] | None = None, regions: list[str] | None = None) -> int:
+    topics = topics or []
+    regions = regions or []
+    if mode == "topic" and not topics and not regions:
+        raise SystemExit("专题巡检必须提供 --topic 或 --region。")
+
+    state = load_state()
+    baseline = current_word()
+    baseline_digest = sha256(baseline)
+    items = extract_docx_items(baseline)
+    batch = new_batch(mode, topics, regions)
+
+    scanner = OfficialScanner(SOURCES_FILE)
+    try:
+        candidates = scanner.scan(items, topics=topics, regions=regions)
+        scan_details = scanner.last_run
+    except Exception as exc:  # 记录失败，不把异常变成空结果
+        candidates = []
+        scan_details = {
+            "ready": False,
+            "reason": "SOURCE_CONFIGURATION_ERROR",
+            "errors": [str(exc)],
+        }
+
+    scan_status = "SUCCEEDED" if scan_details.get("ready") else "BLOCKED_NO_EVIDENCE"
+    review_dir = _write_review_files(
+        batch,
+        mode,
+        baseline,
+        baseline_digest,
+        items,
+        candidates,
+        scan_status,
+        scan_details,
+        topics,
+        regions,
+    )
+
+    now = datetime.now(timezone.utc).isoformat()
+    state["schema_version"] = "1.1"
+    state["baseline_version"] = baseline.name
+    state["baseline_sha256"] = baseline_digest
+    state["last_scan_attempt_at"] = now
+    state["last_scan_status"] = scan_status
+    state["last_scan_batch"] = batch
+    state["pending_batch"] = batch if scan_status == "SUCCEEDED" else None
+    state["last_scan_error"] = scan_details.get("errors", [])
+
+    # 只有完成官方证据核验并成功生成报告，才允许推进游标。
+    if scan_status == "SUCCEEDED":
+        state["last_successful_scan_at"] = now
+        if mode == "full":
+            state["last_full_scan_at"] = now
+        elif mode == "incremental":
+            state["last_incremental_scan_at"] = now
+        else:
+            for topic in topics:
+                state.setdefault("topics", {}).setdefault(topic, {})["last_successful_scan_at"] = now
+            for region in regions:
+                state.setdefault("regions", {}).setdefault(region, {})["last_successful_scan_at"] = now
     save_state(state)
-    print(f"SCAN完成：{batch}\n报告：{report}\n正式Word未修改。")
+
+    print(f"SCAN完成：{batch}")
+    print(f"状态：{scan_status}")
+    print(f"报告：{review_dir}")
+    if scan_status != "SUCCEEDED":
+        print("官方证据核验尚未完成，本次未推进全量/增量游标。")
+    return 0
 
 
-def apply(batch, approval):
-    state=load_state()
+def apply(batch: str, approval: str) -> None:
+    state = load_state()
     if approval != "APPROVE":
         raise SystemExit("未收到明确批准。必须传入 --approval APPROVE。")
     if state.get("pending_batch") != batch:
         raise SystemExit("batch_id 与当前待审核批次不一致，拒绝执行。")
-    raise SystemExit("安全锁：V0.1 尚未开放 Word 写入。先完成原格式更新与回归测试后再启用 APPLY。")
+    raise SystemExit("安全锁：当前版本尚未开放 Word 写入，先完成原格式更新与回归测试。")
 
 
-def main():
-    ap=argparse.ArgumentParser()
-    sub=ap.add_subparsers(dest="cmd")
-    s=sub.add_parser("scan"); s.add_argument("--mode",choices=["full","incremental","topic"],default="incremental")
-    a=sub.add_parser("apply"); a.add_argument("--batch",required=True); a.add_argument("--approval",required=True)
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="cmd")
+    scan_parser = sub.add_parser("scan")
+    scan_parser.add_argument("--mode", choices=["full", "incremental", "topic"], default="incremental")
+    scan_parser.add_argument("--topic", action="append", default=[], help="行业专题，可重复指定")
+    scan_parser.add_argument("--region", action="append", default=[], help="地区专题，可重复指定")
+    apply_parser = sub.add_parser("apply")
+    apply_parser.add_argument("--batch", required=True)
+    apply_parser.add_argument("--approval", required=True)
     sub.add_parser("flow")
-    args=ap.parse_args()
-    if not args.cmd:
+    args = parser.parse_args()
+    if args.cmd == "flow":
+        print(FLOW)
+    elif args.cmd == "scan":
+        scan(args.mode, args.topic, args.region)
+    elif args.cmd == "apply":
+        apply(args.batch, args.approval)
+    else:
         print("0 查看流程\n1 全量SCAN\n2 增量SCAN\n3 专题SCAN\n4 APPLY（当前安全锁定）")
-        return
-    if args.cmd=="flow": print(FLOW)
-    elif args.cmd=="scan": scan(args.mode)
-    elif args.cmd=="apply": apply(args.batch,args.approval)
 
-if __name__=="__main__": main()
+
+if __name__ == "__main__":
+    main()
