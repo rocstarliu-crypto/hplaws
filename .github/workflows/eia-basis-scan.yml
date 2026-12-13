@@ -1,6 +1,11 @@
 name: EIA 编制依据巡检
 
 on:
+  push:
+    paths:
+      - '编制依据/00_基准库/环评编制依据模板.docx'
+      - '编制依据/05_工作流/scripts/**'
+      - '编制依据/05_工作流/verified_changes.json'
   workflow_dispatch:
     inputs:
       mode:
@@ -12,6 +17,8 @@ on:
           - incremental
           - full
           - topic
+  schedule:
+    - cron: "0 0 * * 1"  # 每周一 08:00 北京时间
 
 permissions:
   contents: write
