@@ -1,12 +1,12 @@
 {
   "schema_version": "1.0",
-  "baseline_version": "环评编制依据模板.docx",
+  "baseline_version": "V1.1",
   "baseline_sha256": "8f7de6dff09da892897f90ec8bf2dc7907c676811cc89f14890d552d974d7f9c",
   "last_full_scan_at": null,
   "last_incremental_scan_at": null,
-  "last_successful_scan_at": "2026-12-09T07:17:04.481305+00:00",
+  "last_successful_scan_at": "2026-12-13T21:14:46.237667+00:00",
   "last_approved_batch": "20261209_环评_V1.1_C002",
-  "pending_batch": "20261209T071704Z_full",
+  "pending_batch": "20261213T211356727375Z_full",
   "topics": {
     "通用": {
       "enabled": true
@@ -41,9 +41,11 @@
     "C009",
     "C010"
   ],
-  "last_full_inventory_at": "2026-12-09T07:17:04.481305+00:00",
+  "last_full_inventory_at": "2026-12-13T21:14:46.237684+00:00",
   "inventory_item_count": 226,
   "official_evidence_candidate_count": 3,
   "automatic_online_discovery_enabled": false,
-  "scan_scope": "全量盘点+已人工核验的官方证据；非逐项权威核验"
+  "scan_scope": "Word 盘点与已登记官方证据比对，非逐项联网核验",
+  "baseline_file": "环评编制依据_V1.1.docx",
+  "queued_candidate_count": 0
 }

@@ -1,0 +1,41 @@
+name: EIA 编制依据执行审核
+on:
+  push:
+    branches: [main]
+    paths:
+      - '编制依据/01_待审核/*/审核表.md'
+permissions:
+  contents: write
+concurrency:
+  group: hplaws-basis-main
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r "编制依据/05_工作流/requirements.txt"
+      - name: 仅执行当前审核表的 1
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          touched=$(git diff --name-only --diff-filter=M "$BEFORE" "$AFTER" -- "编制依据/01_待审核/*/审核表.md")
+          if [[ -z "$touched" ]]; then echo "新生成的审核表不是审批，不执行。"; exit 0; fi
+          python "编制依据/05_工作流/scripts/lifecycle.py" approved-event --before "$BEFORE" --after "$AFTER"
+      - name: 将新版、归档、状态一起提交
+        run: |
+          git config user.name "eia-basis-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- "编制依据/00_基准库" "编制依据/01_待审核" "编制依据/03_数据库" "编制依据/04_状态" "编制依据/06_历史版本"
+          if ! git diff --cached --quiet; then
+            git commit -m "编制依据：执行逐项审核、发布并归档"
+            git push origin HEAD:main
+          fi
