@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "baseline_version": "环评编制依据模板.docx",
+  "baseline_sha256": "8f7de6dff09da892897f90ec8bf2dc7907c676811cc89f14890d552d974d7f9c",
+  "last_full_scan_at": null,
+  "last_incremental_scan_at": null,
+  "last_successful_scan_at": "2026-12-09T07:17:04.481305+00:00",
+  "last_approved_batch": "20261209_环评_V1.1_C002",
+  "pending_batch": "20261209T071704Z_full",
+  "topics": {
+    "通用": {
+      "enabled": true
+    },
+    "化工": {
+      "enabled": false
+    },
+    "危险废物": {
+      "enabled": false
+    }
+  },
+  "regions": {
+    "山东": {
+      "enabled": true
+    }
+  },
+  "rules": {
+    "scan_may_modify_current": false,
+    "apply_requires_explicit_approval": true,
+    "preserve_word_format": true,
+    "single_review_report_per_batch": true
+  },
+  "previously_reported_candidate_ids": [
+    "C001",
+    "C002",
+    "C003",
+    "C004",
+    "C005",
+    "C006",
+    "C007",
+    "C008",
+    "C009",
+    "C010"
+  ],
+  "last_full_inventory_at": "2026-12-09T07:17:04.481305+00:00",
+  "inventory_item_count": 226,
+  "official_evidence_candidate_count": 3,
+  "automatic_online_discovery_enabled": false,
+  "scan_scope": "全量盘点+已人工核验的官方证据；非逐项权威核验"
+}

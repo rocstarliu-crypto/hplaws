@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "description": "环评编制依据数字化基准库字段定义",
+  "fields": {
+    "id": "唯一编号",
+    "category": "一级分类",
+    "subcategory": "二级分类",
+    "name": "文件名称",
+    "code": "标准号或文号",
+    "source_text": "Word原文",
+    "word_location": "原Word位置",
+    "status": "有效/修订/废止/未知",
+    "publish_date": "发布日期",
+    "last_checked": "最后检查时间",
+    "topics": "行业专题标签",
+    "regions": "地区标签"
+  }
+}
