@@ -1,0 +1,16 @@
+name: EIA 编制依据闭环验收
+on:
+  push:
+    branches: [verify/hplaws-lifecycle-20261214]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r "编制依据/05_工作流/requirements.txt"
+      - run: python tests/basis_lifecycle.py

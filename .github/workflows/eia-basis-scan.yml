@@ -1,64 +1,48 @@
 name: EIA 编制依据巡检
-
 on:
   push:
+    branches: [main]
     paths:
-      - '编制依据/00_基准库/环评编制依据模板.docx'
+      - '编制依据/00_基准库/**'
       - '编制依据/05_工作流/scripts/**'
       - '编制依据/05_工作流/verified_changes.json'
+      - '.github/workflows/eia-basis-scan.yml'
   workflow_dispatch:
     inputs:
       mode:
-        description: "巡检模式"
+        type: choice
         required: true
         default: incremental
-        type: choice
-        options:
-          - incremental
-          - full
-          - topic
+        options: [incremental, full]
   schedule:
-    - cron: "0 0 * * 1"  # 每周一 08:00 北京时间
-
+    - cron: '0 0 * * 1'
 permissions:
   contents: write
-
 concurrency:
-  group: eia-basis-scan
+  group: hplaws-basis-main
   cancel-in-progress: false
-
 jobs:
   scan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: 安装依赖
-        run: pip install -r "编制依据/05_工作流/requirements.txt"
-      - name: 确定巡检模式
-        id: mode
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            echo "value=full" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "value=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "value=incremental" >> "$GITHUB_OUTPUT"
-          fi
-      - name: 执行SCAN
-        run: python "编制依据/05_工作流/scripts/basis_workflow.py" scan --mode "${{ steps.mode.outputs.value }}"
-      - name: 提交巡检报告和状态
-        shell: bash
+          python-version: '3.12'
+      - run: pip install -r "编制依据/05_工作流/requirements.txt"
+      - name: 读取正式基准并比对已登记证据
+        env:
+          MODE: ${{ github.event_name == 'push' && 'full' || inputs.mode || 'incremental' }}
+        run: python "编制依据/05_工作流/scripts/lifecycle.py" scan --mode "$MODE"
+      - name: 提交只读巡检成果
         run: |
           git config user.name "eia-basis-bot"
-          git config user.email "eia-basis-bot@users.noreply.github.com"
-          git add "编制依据/01_待审核" "编制依据/03_数据库/basis_library.json" "编制依据/04_状态/state.json"
-          if git diff --cached --quiet; then
-            echo "无文件变化"
-          else
-            git commit -m "编制依据: 自动巡检 ${{ steps.mode.outputs.value }}"
-            git push
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- "编制依据/01_待审核" "编制依据/03_数据库" "编制依据/04_状态"
+          if ! git diff --cached --quiet; then
+            git commit -m "编制依据：更新巡检状态"
+            git push origin HEAD:main
           fi
