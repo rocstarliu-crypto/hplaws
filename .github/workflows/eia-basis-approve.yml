@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: 安装手机阅读版转换工具
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pandoc
       - run: pip install -r "编制依据/05_工作流/requirements.txt"
       - name: 仅执行当前审核表的 1
         env:

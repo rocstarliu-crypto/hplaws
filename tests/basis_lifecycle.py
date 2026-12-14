@@ -47,6 +47,12 @@ with tempfile.TemporaryDirectory() as d:
     assert a.vn("V1.10")>a.vn("V1.9")
     archive=a.HIST/old["version"]/batch; assert (archive/src.name).read_bytes()==initial
     assert (archive/a.MD).read_text()==mixed
+    assert (archive/src.with_suffix(".md").name).read_text()==a.render_mobile(archive/src.name)
+    assert not src.with_suffix(".md").exists()
+    assert dst.with_suffix(".md").read_text()==a.render_mobile(dst)
+    assert "HJ 1480—2026" in dst.with_suffix(".md").read_text()
+    assert "HJ9991" not in dst.with_suffix(".md").read_text()
+    assert "HJ9992" not in dst.with_suffix(".md").read_text()
     with ZipFile(archive/src.name) as f, ZipFile(dst) as g:
         assert [n for n in f.namelist() if f.read(n)!=g.read(n)]==[a.DOC]
         assert f.read("word/numbering.xml")==g.read("word/numbering.xml")

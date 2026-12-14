@@ -9,6 +9,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from lxml import etree
 from basis_workflow import extract_docx_items
+from mobile_md import render_mobile
 
 R=Path(__file__).resolve().parents[2]
 BASE=R/"00_基准库"; CUR=BASE/"CURRENT.json"; REV=R/"01_待审核"
@@ -37,6 +38,15 @@ def current():
     p=BASE/info["file"]
     if p.is_symlink() or digest(p.read_bytes())!=info["sha256"]: raise ValueError("正式 Word 校验失败")
     return p,info
+def sync_mobile(src,info):
+    md=src.with_suffix(".md")
+    write(md,render_mobile(src))
+    write(BASE/"README.md",
+          f"# 正式基准\n\n当前版本：**{info['version']}**。\n\n"
+          f"[手机阅读 Markdown]({md.name}) · [下载正式 Word]({src.name}) · [版本登记](CURRENT.json)\n\n"
+          "Word 是唯一正式正文。Markdown 从同版 Word 自动生成，只阅读，不单独编辑。"
+          "彩色标注、样式和分页以 Word 为准。\n")
+    return md
 def inventory(src):
     items=extract_docx_items(src)
     stack=[]; lookup={}
@@ -120,6 +130,7 @@ def votes(batch,m,s):
     return result
 def scan(mode,st=None):
     p,info=current(); st=load(STATE) if st is None else st
+    sync_mobile(p,info)
     items=inventory(p); rows=candidates(items,st); batch=st.get("pending_batch")
     prior=REV/str(batch)/MID
     keep=bool(batch and BATCH.fullmatch(batch) and prior.is_file() and load(prior)["base"]==info)
@@ -233,14 +244,16 @@ def apply(batch,target=None):
         if vn(new)<=vn(old) or dest.exists() or (HIST/new).exists() or archive.exists():
             raise ValueError("新版本号无效或已占用")
         with tempfile.TemporaryDirectory() as t:
-            temp=Path(t)/filename; build(src,temp,yes); data=temp.read_bytes()
+            temp=Path(t)/filename; build(src,temp,yes); render_mobile(temp); data=temp.read_bytes()
+        old_md=src.with_suffix(".md"); old_mobile=render_mobile(src)
         h=digest(data)
-        log+=f'\n- 版本：{old} → {new}\n- [新版 Word](../00_基准库/{filename})\n- [旧版及审核快照](../06_历史版本/{old}/{batch}/)\n'
+        log+=f'\n- 版本：{old} → {new}\n- [新版 Word](../00_基准库/{filename}) · [手机阅读版](../00_基准库/{Path(filename).with_suffix('.md').name})\n- [旧版及审核快照](../06_历史版本/{old}/{batch}/)\n'
         log+=f'- 旧版 SHA256：{info["sha256"]}\n- 新版 SHA256：{h}\n'
-        write(archive/src.name,src.read_bytes()); write(archive/MD,audit); dump(archive/MID,m)
+        write(archive/src.name,src.read_bytes()); write(archive/old_md.name,old_mobile)
+        write(archive/MD,audit); dump(archive/MID,m)
         write(archive/"执行记录.md",log.replace("../00_基准库/","../../../00_基准库/").replace(f"../06_历史版本/{old}/{batch}/","./"))
         write(dest,data); dump(CUR,dict(version=new,file=filename,sha256=h,previous_version=old)); src.unlink()
-        write(BASE/"README.md",f"# 正式基准\n\n当前版本：{new}。\n\n[下载当前正式 Word]({filename}) · [程序读取的 CURRENT.json](CURRENT.json)\n")
+        old_md.unlink(missing_ok=True)
     else:
         new=old; log+=f"\n正式 Word 仍为 {old}，没有升版。\n"
     for x in yes+no:
@@ -267,7 +280,7 @@ def approved_event(before,after):
     apply(path.parent.name)
 def main():
     p=argparse.ArgumentParser(); sub=p.add_subparsers(dest="cmd",required=True)
-    for name in ("scan","apply","approved-event","current"):
+    for name in ("scan","apply","approved-event","current","sync-mobile"):
         sp=sub.add_parser(name)
         if name=="scan": sp.add_argument("--mode",choices=["incremental","full"],default="incremental")
         if name=="apply": sp.add_argument("--batch",required=True); sp.add_argument("--version")
@@ -276,5 +289,6 @@ def main():
     if x.cmd=="scan": scan(x.mode)
     elif x.cmd=="apply": apply(x.batch,x.version)
     elif x.cmd=="approved-event": approved_event(x.before,x.after)
+    elif x.cmd=="sync-mobile": print(sync_mobile(*current()))
     else: print(json.dumps(current()[1],ensure_ascii=False))
 if __name__=="__main__": main()
