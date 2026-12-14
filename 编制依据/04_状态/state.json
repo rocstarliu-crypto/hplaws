@@ -4,7 +4,7 @@
   "baseline_sha256": "8f7de6dff09da892897f90ec8bf2dc7907c676811cc89f14890d552d974d7f9c",
   "last_full_scan_at": null,
   "last_incremental_scan_at": null,
-  "last_successful_scan_at": "2026-12-14T02:24:07.706953+00:00",
+  "last_successful_scan_at": "2026-12-14T13:46:56.238437+00:00",
   "last_approved_batch": "20261209_环评_V1.1_C002",
   "pending_batch": "20261213T211356727375Z_full",
   "topics": {
@@ -41,7 +41,7 @@
     "C009",
     "C010"
   ],
-  "last_full_inventory_at": "2026-12-14T02:24:07.706969+00:00",
+  "last_full_inventory_at": "2026-12-14T13:46:56.238455+00:00",
   "inventory_item_count": 226,
   "official_evidence_candidate_count": 3,
   "automatic_online_discovery_enabled": false,
